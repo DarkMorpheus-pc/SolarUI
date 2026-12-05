@@ -7,13 +7,9 @@ use gtk4::{
 use solar_common::SolarConfig;
 
 use crate::living_flow::{
-    apply_living_flow_theme, build_living_flow_topbar, load_png_emblem, load_png_wide_logo,
-    FluidCloud, FluidCloudTone,
+    apply_living_flow_theme, build_living_flow_topbar, FluidCloud, FluidCloudTone,
 };
-
-const WELCOME_EMBLEM_PNG: &[u8] =
-    include_bytes!("../../../data/icons/living-flow/solar-welcome-64.png");
-const LOGO_WIDE_PNG: &[u8] = include_bytes!("../../../data/icons/blaze-logo-wide.png");
+use std::os::unix::io::AsRawFd;
 
 const WELCOME_EXTRA_CSS: &str = r#"
     .welcome-body {
@@ -69,8 +65,27 @@ const WELCOME_EXTRA_CSS: &str = r#"
 "#;
 
 pub fn launch_welcome_window() {
+    let lock_path = std::env::var("XDG_RUNTIME_DIR")
+        .map(|d| format!("{d}/solar-welcome.lock"))
+        .unwrap_or_else(|_| "/tmp/solar-welcome.lock".to_string());
+    let lock_file = std::fs::OpenOptions::new()
+        .create(true)
+        .write(true)
+        .truncate(false)
+        .open(&lock_path)
+        .ok();
+    if let Some(ref f) = lock_file {
+        extern "C" {
+            fn flock(fd: i32, operation: i32) -> i32;
+        }
+        let rc = unsafe { flock(f.as_raw_fd(), 2 | 4) };
+        if rc != 0 {
+            return;
+        }
+    }
+
     glib::set_prgname(Some("solar-welcome"));
-    glib::set_application_name("SolarUI Welcome");
+    glib::set_application_name("SolarUI Masaüstü Rehberi");
 
     if let Err(err) = gtk4::init() {
         eprintln!("Failed to initialize GTK4: {}", err);
@@ -80,16 +95,17 @@ pub fn launch_welcome_window() {
     let main_loop = glib::MainLoop::new(None, false);
     build_welcome_ui(main_loop.clone());
     main_loop.run();
+    drop(lock_file);
 }
 
 fn build_welcome_ui(main_loop: glib::MainLoop) {
     apply_living_flow_theme(WELCOME_EXTRA_CSS);
 
     let window = Window::builder()
-        .title("SolarUI Desktop — Karşılama ve Kısayollar")
+        .title("SolarUI Masaüstü Rehberi")
         .decorated(false)
-        .default_width(750)
-        .default_height(590)
+        .default_width(720)
+        .default_height(490)
         .resizable(false)
         .build();
 
@@ -116,14 +132,14 @@ fn build_welcome_ui(main_loop: glib::MainLoop) {
     let shell_box = GtkBox::new(Orientation::Vertical, 0);
     shell_box.add_css_class("lf-window-shell");
 
-    let fluid_cloud = FluidCloud::new("Sistem Hazır");
-    let top_emblem = load_png_emblem(WELCOME_EMBLEM_PNG, 34);
+    let fluid_cloud = FluidCloud::new("");
+    fluid_cloud.widget().set_visible(false);
     let loop_top = main_loop.clone();
     let topbar = build_living_flow_topbar(
         &window,
-        Some(top_emblem),
+        None,
         "SolarUI Masaüstü Rehberi",
-        "Blaze Universe",
+        "",
         &fluid_cloud,
         Some(Box::new(move || loop_top.quit())),
     );
@@ -132,28 +148,6 @@ fn build_welcome_ui(main_loop: glib::MainLoop) {
     let body = GtkBox::new(Orientation::Vertical, 0);
     body.add_css_class("welcome-body");
     body.set_vexpand(true);
-
-    // Luminous Hero Banner
-    let hero = GtkBox::new(Orientation::Horizontal, 16);
-    hero.add_css_class("welcome-hero");
-    let logo = load_png_wide_logo(LOGO_WIDE_PNG, 72, 38);
-    hero.append(&logo);
-
-    let hero_txt = GtkBox::new(Orientation::Vertical, 2);
-    hero_txt.set_valign(gtk4::Align::Center);
-    let title = Label::new(Some("Blaze Universe & SolarUI Masaüstüne Hoş Geldiniz"));
-    title.add_css_class("welcome-title");
-    title.set_halign(gtk4::Align::Start);
-    hero_txt.append(&title);
-
-    let subtitle = Label::new(Some(
-        "Luminous Akış • Elastik Pencere Fiziği • Portadora & Flathub Hibrit Ekosistem",
-    ));
-    subtitle.add_css_class("welcome-subtitle");
-    subtitle.set_halign(gtk4::Align::Start);
-    hero_txt.append(&subtitle);
-    hero.append(&hero_txt);
-    body.append(&hero);
 
     // Scrollable Shortcut Grid inside Liquid-Acrylic Card
     let scroll = ScrolledWindow::builder()

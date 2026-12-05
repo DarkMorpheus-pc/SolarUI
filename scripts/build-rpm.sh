@@ -70,7 +70,7 @@ install -m 644 %{_topdir}/../../../vendor/end4-pC/LICENSE %{buildroot}/usr/share
 /usr/share/licenses/solarui/end4-pC/LICENSE
 
 %changelog
-* Fri Sep 11 2026 BlazeOS Team <team@blazeos.org> - 0.1.0-1
+* Fri Sep 11 2026 BlazeOS Team <contact@blazeos.com.tr> - 0.1.0-1
 - Initial SolarUI packaging for BlazeOS Fedora Edition
 EOF
 

@@ -227,6 +227,7 @@ fn build_omnibar_ui(main_loop: glib::MainLoop) {
         }
     "#;
     apply_living_flow_theme(extra_css);
+    trigger_clipboard_prefetch();
 
     let window = Window::builder()
         .title("SolarUI Omnibar")
@@ -625,25 +626,95 @@ fn url_encode_query(input: &str) -> String {
     encoded
 }
 
+struct ClipboardCache {
+    last_fetched: std::time::Instant,
+    is_fetching: bool,
+    items: Vec<(String, String, String)>, // (raw_line, id_str, preview)
+}
+
+static CLIPBOARD_STORE: std::sync::Mutex<Option<ClipboardCache>> = std::sync::Mutex::new(None);
+
+fn trigger_clipboard_prefetch() {
+    let should_fetch = {
+        if let Ok(mut guard) = CLIPBOARD_STORE.lock() {
+            if let Some(ref mut cache) = *guard {
+                if !cache.is_fetching && cache.last_fetched.elapsed() > std::time::Duration::from_secs(3) {
+                    cache.is_fetching = true;
+                    true
+                } else {
+                    false
+                }
+            } else {
+                *guard = Some(ClipboardCache {
+                    last_fetched: std::time::Instant::now() - std::time::Duration::from_secs(60),
+                    is_fetching: true,
+                    items: Vec::new(),
+                });
+                true
+            }
+        } else {
+            false
+        }
+    };
+
+    if should_fetch {
+        std::thread::spawn(|| {
+            let mut new_items = Vec::new();
+
+            // 1. Try cliphist list
+            if let Ok(out) = Command::new("cliphist").arg("list").output() {
+                if out.status.success() {
+                    let s = String::from_utf8_lossy(&out.stdout);
+                    for line in s.lines() {
+                        if line.trim().is_empty() {
+                            continue;
+                        }
+                        let parts: Vec<&str> = line.splitn(2, '\t').collect();
+                        let (id_str, preview) = if parts.len() == 2 {
+                            (parts[0], parts[1])
+                        } else {
+                            ("", line)
+                        };
+                        new_items.push((line.to_string(), id_str.to_string(), preview.to_string()));
+                        if new_items.len() >= 50 {
+                            break;
+                        }
+                    }
+                }
+            }
+
+            // 2. If no items from cliphist, check active clipboard via wl-paste
+            if new_items.is_empty() {
+                if let Ok(out) = Command::new("wl-paste").output() {
+                    if out.status.success() {
+                        let text = String::from_utf8_lossy(&out.stdout).trim().to_string();
+                        if !text.is_empty() {
+                            new_items.push((text.clone(), String::new(), text));
+                        }
+                    }
+                }
+            }
+
+            if let Ok(mut guard) = CLIPBOARD_STORE.lock() {
+                *guard = Some(ClipboardCache {
+                    last_fetched: std::time::Instant::now(),
+                    is_fetching: false,
+                    items: new_items,
+                });
+            }
+        });
+    }
+}
+
 fn scan_clipboard_items(filter: &str, limit: usize) -> Vec<OmnibarItem> {
+    trigger_clipboard_prefetch();
+
     let mut items = Vec::new();
     let q_lower = filter.trim().to_lowercase();
 
-    // 1. Try cliphist list
-    if let Ok(out) = Command::new("cliphist").arg("list").output() {
-        if out.status.success() {
-            let s = String::from_utf8_lossy(&out.stdout);
-            for line in s.lines() {
-                if line.trim().is_empty() {
-                    continue;
-                }
-                let parts: Vec<&str> = line.splitn(2, '\t').collect();
-                let (id_str, preview) = if parts.len() == 2 {
-                    (parts[0], parts[1])
-                } else {
-                    ("", line)
-                };
-
+    if let Ok(guard) = CLIPBOARD_STORE.lock() {
+        if let Some(ref cache) = *guard {
+            for (raw_line, id_str, preview) in &cache.items {
                 if q_lower.is_empty() || preview.to_lowercase().contains(&q_lower) {
                     let title = if preview.len() > 65 {
                         format!("{}...", &preview[..65])
@@ -662,35 +733,12 @@ fn scan_clipboard_items(filter: &str, limit: usize) -> Vec<OmnibarItem> {
                         subtitle,
                         badge: "PANO".to_string(),
                         icon_name: Some("edit-paste".to_string()),
-                        item_type: OmnibarItemType::Clipboard(line.to_string(), preview.to_string()),
+                        item_type: OmnibarItemType::Clipboard(raw_line.clone(), preview.clone()),
                     });
 
                     if items.len() >= limit {
                         break;
                     }
-                }
-            }
-        }
-    }
-
-    // 2. If no items from cliphist, check active clipboard via wl-paste
-    if items.is_empty() {
-        if let Ok(out) = Command::new("wl-paste").output() {
-            if out.status.success() {
-                let text = String::from_utf8_lossy(&out.stdout).trim().to_string();
-                if !text.is_empty() && (q_lower.is_empty() || text.to_lowercase().contains(&q_lower)) {
-                    let title = if text.len() > 65 {
-                        format!("{}...", &text[..65])
-                    } else {
-                        text.clone()
-                    };
-                    items.push(OmnibarItem {
-                        title,
-                        subtitle: "Mevcut Pano İçeriği • Kopyalamak için Enter".to_string(),
-                        badge: "PANO".to_string(),
-                        icon_name: Some("edit-paste".to_string()),
-                        item_type: OmnibarItemType::Clipboard(text.clone(), text),
-                    });
                 }
             }
         }

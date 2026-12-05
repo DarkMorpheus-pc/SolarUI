@@ -58,7 +58,7 @@ impl Default for PixelClockConfig {
 
 impl PixelClockConfig {
     pub fn config_path() -> PathBuf {
-        let home = std::env::var("HOME").unwrap_or_else(|_| "/home/darkmorpheus".to_string());
+        let home = std::env::var("HOME").unwrap_or_else(|_| "/tmp".to_string());
         PathBuf::from(home).join(".config/solarui/pixel_clock.toml")
     }
 

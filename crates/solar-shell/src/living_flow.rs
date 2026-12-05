@@ -30,6 +30,20 @@ pub struct FluidCloud {
     generation: Rc<RefCell<u64>>,
 }
 
+static LAST_ACOUSTIC_MS: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
+
+fn play_acoustic_feedback_rate_limited(event: &str) {
+    let now = std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .unwrap_or_default()
+        .as_millis() as u64;
+    let last = LAST_ACOUSTIC_MS.load(std::sync::atomic::Ordering::Relaxed);
+    if now.saturating_sub(last) >= 300 {
+        LAST_ACOUSTIC_MS.store(now, std::sync::atomic::Ordering::Relaxed);
+        let _ = crate::delight::play_acoustic_feedback(event);
+    }
+}
+
 impl FluidCloud {
     pub fn new(initial_text: &str) -> Self {
         let pill_box = GtkBox::new(Orientation::Horizontal, 8);
@@ -62,7 +76,7 @@ impl FluidCloud {
     /// Triggers a live ColorOS 17 Aqua Dynamics / Fluid Cloud morphing reaction
     /// in the window topbar with tactile spring compression/expansion.
     pub fn pulse(&self, message: &str, tone: FluidCloudTone, send_osd: bool) {
-        let _ = crate::delight::play_acoustic_feedback("click");
+        play_acoustic_feedback_rate_limited("click");
 
         for cls in ["cloud-info", "cloud-ok", "cloud-warn", "cloud-danger", "cloud-pulse"] {
             self.pill_box.remove_css_class(cls);
@@ -557,14 +571,20 @@ pub const LIVING_FLOW_CORE_CSS: &str = r#"
         border-color: rgba(255, 255, 255, 0.20);
     }
 
-    popover,
+    popover {
+        background-color: transparent;
+        border: none;
+        padding: 0px;
+        box-shadow: none;
+    }
+
     popover > contents {
         background-color: #1c1e24;
         color: #f4f4f6;
-        border: 1px solid rgba(255, 255, 255, 0.12);
-        border-radius: 16px;
-        padding: 6px;
-        box-shadow: 0 16px 38px rgba(0, 0, 0, 0.65);
+        border: 1px solid rgba(255, 255, 255, 0.14);
+        border-radius: 14px;
+        padding: 4px;
+        box-shadow: 0 12px 32px rgba(0, 0, 0, 0.55);
     }
 
     popover listview,
@@ -675,7 +695,7 @@ pub fn apply_living_flow_theme(extra_css: &str) {
         icon_theme.add_search_path("/usr/share/icons/hicolor");
         icon_theme.add_search_path("/usr/share/pixmaps");
         icon_theme.add_search_path("/usr/share/solarui/icons");
-        icon_theme.add_search_path("/home/darkmorpheus/SolarUI/data/icons/living-flow");
+        icon_theme.add_search_path("/usr/share/solarui/icons/living-flow");
 
         let combined = format!("{}\n{}", LIVING_FLOW_CORE_CSS, extra_css);
         let provider = CssProvider::new();
@@ -748,11 +768,13 @@ pub fn build_living_flow_topbar(
     t_lbl.set_ellipsize(gtk4::pango::EllipsizeMode::End);
     titles.append(&t_lbl);
 
-    let s_lbl = Label::new(Some(subtitle_text));
-    s_lbl.add_css_class("lf-topbar-subtitle");
-    s_lbl.set_halign(gtk4::Align::Start);
-    s_lbl.set_ellipsize(gtk4::pango::EllipsizeMode::End);
-    titles.append(&s_lbl);
+    if !subtitle_text.trim().is_empty() {
+        let s_lbl = Label::new(Some(subtitle_text));
+        s_lbl.add_css_class("lf-topbar-subtitle");
+        s_lbl.set_halign(gtk4::Align::Start);
+        s_lbl.set_ellipsize(gtk4::pango::EllipsizeMode::End);
+        titles.append(&s_lbl);
+    }
 
     bar.append(&titles);
     bar.append(fluid_cloud.widget());
@@ -768,7 +790,13 @@ pub fn build_living_flow_topbar(
         if let Some(w) = win_min.upgrade() {
             w.minimize();
         }
-        let _ = Command::new("solar-shell").arg("minimize").spawn();
+        tokio::spawn(async move {
+            if let Ok(client) = solar_niri::NiriClient::new() {
+                if let Ok(Some(focused)) = client.get_focused_window().await {
+                    let _ = solar_niri::minimized::minimize(&client, focused.id).await;
+                }
+            }
+        });
     });
     controls.append(&min_btn);
 

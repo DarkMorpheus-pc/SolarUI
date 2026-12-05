@@ -1,12 +1,15 @@
 [Unit]
 Description=SolarUI Material 3 Desktop Shell
-PartOf=solarui-session.target
-After=solar-core.service
+Documentation=man:solar-shell(1)
+PartOf=solarui-session.target graphical-session.target
+After=graphical-session.target solar-core.service
 
 [Service]
-ExecStart=/usr/bin/solar-shell
+Type=simple
+ExecStart=/usr/bin/solar-shell autostart
 Restart=always
-RestartSec=200ms
+RestartSec=500ms
+LimitNICE=-10:-20
 
 [Install]
-WantedBy=solarui-session.target
+WantedBy=solarui-session.target graphical-session.target

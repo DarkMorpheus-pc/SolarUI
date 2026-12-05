@@ -99,8 +99,9 @@ fn build_settings_ui(main_loop: glib::MainLoop) {
         .decorated(false)
         .default_width(1020)
         .default_height(620)
-        .resizable(true)
+        .resizable(false)
         .build();
+    window.set_size_request(1020, 620);
 
     let loop_quit = main_loop.clone();
     window.connect_close_request(move |_| {
@@ -125,6 +126,7 @@ fn build_settings_ui(main_loop: glib::MainLoop) {
     shell_box.add_css_class("lf-window-shell");
 
     let fluid_cloud = FluidCloud::new("Ayarlar Senkronize");
+    fluid_cloud.widget().set_visible(false);
     let emblem = load_png_emblem(SETTINGS_EMBLEM_PNG, 34);
     let loop_top = main_loop.clone();
     let topbar = build_living_flow_topbar(
@@ -137,14 +139,20 @@ fn build_settings_ui(main_loop: glib::MainLoop) {
     );
     shell_box.append(&topbar);
 
-    // Two-Pane Living Flow Layout: Left Capsule Navigation Rail + Right Fluid Stack
-    let split_box = GtkBox::new(Orientation::Horizontal, 0);
-    split_box.set_vexpand(true);
-    split_box.set_hexpand(true);
+    // Two-Pane Living Flow Layout: Left Capsule Navigation Rail + Right Fluid Stack (Resizable Paned)
+    let split_paned = gtk4::Paned::new(Orientation::Horizontal);
+    split_paned.set_vexpand(true);
+    split_paned.set_hexpand(true);
+    split_paned.set_position(250);
+    split_paned.set_resize_start_child(false);
+    split_paned.set_shrink_start_child(false);
+    split_paned.set_wide_handle(true);
 
     let sidebar_scroll = ScrolledWindow::builder()
         .hscrollbar_policy(gtk4::PolicyType::Never)
         .vscrollbar_policy(gtk4::PolicyType::Automatic)
+        .propagate_natural_width(false)
+        .propagate_natural_height(false)
         .min_content_width(228)
         .vexpand(true)
         .build();
@@ -153,8 +161,10 @@ fn build_settings_ui(main_loop: glib::MainLoop) {
     let nav_list = GtkBox::new(Orientation::Vertical, 2);
 
     let stage_scroll = ScrolledWindow::builder()
-        .hscrollbar_policy(gtk4::PolicyType::Never)
+        .hscrollbar_policy(gtk4::PolicyType::Automatic)
         .vscrollbar_policy(gtk4::PolicyType::Automatic)
+        .propagate_natural_width(false)
+        .propagate_natural_height(false)
         .hexpand(true)
         .vexpand(true)
         .build();
@@ -341,7 +351,7 @@ fn build_settings_ui(main_loop: glib::MainLoop) {
         let btn = Button::new();
         btn.add_css_class("lf-nav-pill");
         let row_box = GtkBox::new(Orientation::Horizontal, 10);
-        let nav_icon = load_png_emblem(icon_bytes, 24);
+        let nav_icon = load_png_emblem(icon_bytes, 18);
         nav_icon.set_valign(gtk4::Align::Center);
         row_box.append(&nav_icon);
 
@@ -384,9 +394,9 @@ fn build_settings_ui(main_loop: glib::MainLoop) {
     sidebar_scroll.set_child(Some(&nav_list));
     stage_scroll.set_child(Some(&stack));
 
-    split_box.append(&sidebar_scroll);
-    split_box.append(&stage_scroll);
-    shell_box.append(&split_box);
+    split_paned.set_start_child(Some(&sidebar_scroll));
+    split_paned.set_end_child(Some(&stage_scroll));
+    shell_box.append(&split_paned);
 
     window.set_child(Some(&shell_box));
     window.present();

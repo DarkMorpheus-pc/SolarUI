@@ -209,6 +209,28 @@ async fn main() -> Result<()> {
             Ok(())
         }
         "autostart" => {
+            use std::os::unix::io::AsRawFd;
+            let lock_path = std::env::var("XDG_RUNTIME_DIR")
+                .map(|d| format!("{d}/solar-shell-autostart.lock"))
+                .unwrap_or_else(|_| "/tmp/solar-shell-autostart.lock".to_string());
+            let _autostart_lock = std::fs::OpenOptions::new()
+                .create(true)
+                .write(true)
+                .truncate(false)
+                .open(&lock_path)
+                .ok();
+            if let Some(ref f) = _autostart_lock {
+                extern "C" {
+                    fn flock(fd: i32, operation: i32) -> i32;
+                }
+                let rc = unsafe { flock(f.as_raw_fd(), 2 | 4) };
+                if rc != 0 {
+                    info!("SolarUI Autostart is already running; keeping duplicate service instance idle.");
+                    tokio::signal::ctrl_c().await?;
+                    return Ok(());
+                }
+            }
+
             info!("SolarUI Autostart: Initializing portal environment & reconciling configured shell engine...");
             ensure_portal_and_graphical_session();
             let supervisor = Arc::new(supervisor::SolarShellSupervisor::new());
@@ -233,9 +255,15 @@ async fn main() -> Result<()> {
                 || std::fs::read_to_string("/proc/cmdline")
                     .map(|c| c.contains("blaze.live=1") || c.contains("rd.live.image"))
                     .unwrap_or(false);
-            if cfg.shortcuts_hud.show_at_startup || is_live {
+            let shown_marker = std::env::var("XDG_RUNTIME_DIR")
+                .map(|d| format!("{d}/solar-welcome-autostart.done"))
+                .unwrap_or_else(|_| "/tmp/solar-welcome-autostart.done".to_string());
+            if (cfg.shortcuts_hud.show_at_startup || is_live)
+                && !std::path::Path::new(&shown_marker).exists()
+            {
+                let _ = std::fs::write(&shown_marker, b"1");
                 std::thread::spawn(|| {
-                    std::thread::sleep(std::time::Duration::from_millis(2000));
+                    std::thread::sleep(std::time::Duration::from_millis(900));
                     let _ = std::process::Command::new("solar-shell")
                         .arg("welcome")
                         .spawn();
@@ -548,7 +576,7 @@ async fn run_gamezone_shell_session() -> Result<()> {
 }
 
 async fn sync_noctalia_settings() -> Result<()> {
-    let home = std::env::var("HOME").unwrap_or_else(|_| "/home/darkmorpheus".to_string());
+    let home = std::env::var("HOME").unwrap_or_else(|_| "/tmp".to_string());
     let state_file = std::path::PathBuf::from(home).join(".local/state/noctalia/settings.toml");
 
     if !state_file.exists() {

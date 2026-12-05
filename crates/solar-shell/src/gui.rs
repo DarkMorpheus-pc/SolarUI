@@ -311,9 +311,26 @@ fn generate_taskbar_css(
     )
 }
 
+#[allow(dead_code)]
+struct TaskWidgetEntry {
+    root_btn: Button,
+    title_label: Label,
+    min_btn: Button,
+    close_btn: Button,
+    is_focused: bool,
+    is_minimized: bool,
+    title: String,
+}
+
+struct TaskbarLiveState {
+    windows: Vec<solar_common::SolarWindowState>,
+    active_workspace_id: u64,
+    task_widgets: std::collections::HashMap<u64, TaskWidgetEntry>,
+}
+
 fn build_ui(
     state: Arc<RwLock<SolarSystemState>>,
-    _client: Arc<ShellIpcClient>,
+    client: Arc<ShellIpcClient>,
     main_loop: glib::MainLoop,
     cmd_rx: tokio::sync::mpsc::Receiver<solar_common::SolarCommand>,
 ) {
@@ -529,11 +546,11 @@ fn build_ui(
     show_desktop_btn.set_child(Some(&create_svg_image(ICON_DESKTOP, 16)));
     show_desktop_btn.add_css_class("kde-show-desktop");
     show_desktop_btn.set_tooltip_text(Some("Masaüstünü Göster"));
-    show_desktop_btn.connect_clicked(|_| {
-        std::thread::spawn(|| {
-            let _ = std::process::Command::new("niri")
-                .args(["msg", "action", "toggle-overview"])
-                .status();
+    let client_desktop = client.clone();
+    show_desktop_btn.connect_clicked(move |_| {
+        let client = client_desktop.clone();
+        tokio::spawn(async move {
+            let _ = client.send_command(solar_common::SolarCommand::ToggleOverview).await;
         });
     });
     right_box.append(&show_desktop_btn);
@@ -542,14 +559,10 @@ fn build_ui(
     window.set_child(Some(&root_box));
 
     // ── 5. ZERO-POLLING EVENT-DRIVEN TASKBAR & TRAY ───────────────────────────
-    struct TaskbarLiveState {
-        windows: Vec<solar_common::SolarWindowState>,
-        active_workspace_id: u64,
-    }
-
     let live_state = std::rc::Rc::new(std::cell::RefCell::new(TaskbarLiveState {
         windows: Vec::new(),
         active_workspace_id: 1,
+        task_widgets: std::collections::HashMap::new(),
     }));
 
     // Reactive listener for SolarEventBus using async_channel and spawn_local (Zero Polling)
@@ -565,6 +578,7 @@ fn build_ui(
     let batt_ref = maybe_batt_btn;
     let provider_ref = provider.clone();
     let cfg_ref = cfg.clone();
+    let client_ui = client.clone();
 
     glib::MainContext::default().spawn_local(async move {
         while let Ok(event) = event_rx.recv().await {
@@ -575,7 +589,7 @@ fn build_ui(
                     }
                     let active_ws = state_ref.borrow().active_workspace_id;
                     state_ref.borrow_mut().windows = windows.clone();
-                    update_tasks_ui(&container, &windows, active_ws);
+                    reconcile_tasks_ui(&container, &windows, active_ws, &state_ref, &client_ui);
                 }
                 solar_common::SolarEvent::WindowStateChanged(win_state) => {
                     let active_ws = state_ref.borrow().active_workspace_id;
@@ -586,19 +600,19 @@ fn build_ui(
                         cur.push(win_state);
                     }
                     state_ref.borrow_mut().windows = cur.clone();
-                    update_tasks_ui(&container, &cur, active_ws);
+                    reconcile_tasks_ui(&container, &cur, active_ws, &state_ref, &client_ui);
                 }
                 solar_common::SolarEvent::Workspace(ws_info) => {
                     let active_ws = ws_info.current_workspace;
                     state_ref.borrow_mut().active_workspace_id = active_ws;
                     let windows = state_ref.borrow().windows.clone();
-                    update_tasks_ui(&container, &windows, active_ws);
+                    reconcile_tasks_ui(&container, &windows, active_ws, &state_ref, &client_ui);
                 }
                 solar_common::SolarEvent::FullState(full_state) => {
                     let active_ws = full_state.workspaces.current_workspace;
                     state_ref.borrow_mut().active_workspace_id = active_ws;
                     state_ref.borrow_mut().windows = full_state.window_registry.clone();
-                    update_tasks_ui(&container, &full_state.window_registry, active_ws);
+                    reconcile_tasks_ui(&container, &full_state.window_registry, active_ws, &state_ref, &client_ui);
 
                     if let Some(ref btn) = batt_ref {
                         if let Some(batt) = full_state.battery {
@@ -687,10 +701,12 @@ fn build_ui(
     window.present();
 }
 
-fn update_tasks_ui(
+fn reconcile_tasks_ui(
     tasks_container: &GtkBox,
     windows: &[solar_common::SolarWindowState],
     active_ws: u64,
+    state_ref: &std::rc::Rc<std::cell::RefCell<TaskbarLiveState>>,
+    client: &Arc<ShellIpcClient>,
 ) {
     let mut visible_windows: Vec<solar_common::SolarWindowState> = windows.to_vec();
 
@@ -720,122 +736,184 @@ fn update_tasks_ui(
         }
     });
 
-    // Clear old buttons
-    while let Some(child) = tasks_container.first_child() {
-        tasks_container.remove(&child);
+    let visible_ids: std::collections::HashSet<u64> = visible_windows.iter().map(|w| w.id).collect();
+
+    // 1. Remove widgets for closed or hidden windows
+    {
+        let mut live = state_ref.borrow_mut();
+        let dead_ids: Vec<u64> = live
+            .task_widgets
+            .keys()
+            .filter(|id| !visible_ids.contains(id))
+            .copied()
+            .collect();
+
+        for id in dead_ids {
+            if let Some(entry) = live.task_widgets.remove(&id) {
+                tasks_container.remove(&entry.root_btn);
+            }
+        }
     }
 
-    // Add task buttons for windows on current workspace
+    // 2. Reconcile existing widgets or construct new ones
     for win in visible_windows {
-        let (is_minimized, _orig_ws) = match win.mode {
-            solar_common::WindowMode::Minimized { orig_workspace } => (true, orig_workspace),
-            _ => (false, win.workspace_id),
-        };
-
-        let task_btn = Button::new();
-        task_btn.add_css_class("kde-task-btn");
-
-        if win.is_focused && !is_minimized {
-            task_btn.add_css_class("kde-task-active");
-        }
-        if is_minimized {
-            task_btn.add_css_class("kde-task-minimized");
-        }
-
-        let btn_content = GtkBox::new(Orientation::Horizontal, 6);
-
-        // Real application icon or fallback folder/window icon
-        let icon_img = if let Some(app_id) = &win.app_id {
-            let img = Image::from_icon_name(app_id);
-            img.set_pixel_size(16);
-            img
-        } else {
-            create_svg_image(ICON_FOLDER, 16)
-        };
-        btn_content.append(&icon_img);
-
-        // Window title with truncation
+        let is_minimized = matches!(win.mode, solar_common::WindowMode::Minimized { .. });
         let title_text = win
             .title
             .clone()
             .unwrap_or_else(|| win.app_id.clone().unwrap_or_else(|| "Window".into()));
-        let title_label = Label::new(Some(&title_text));
-        title_label.set_ellipsize(pango::EllipsizeMode::End);
-        title_label.set_max_width_chars(20);
-        btn_content.append(&title_label);
 
-        // Explicit Arka Plana At (-) button
-        let min_btn = Button::new();
-        min_btn.set_child(Some(&create_svg_image(ICON_MINIMIZE, 12)));
-        min_btn.add_css_class("kde-task-action-btn");
-        min_btn.set_tooltip_text(Some(if is_minimized {
-            "Ön Plana Getir"
+        let exists = state_ref.borrow().task_widgets.contains_key(&win.id);
+
+        if exists {
+            // IN-PLACE UPDATE: No DOM recreation, no SVG parsing, no new widgets
+            let mut live = state_ref.borrow_mut();
+            if let Some(entry) = live.task_widgets.get_mut(&win.id) {
+                // Focus class update
+                let should_be_active = win.is_focused && !is_minimized;
+                if entry.is_focused != should_be_active {
+                    if should_be_active {
+                        entry.root_btn.add_css_class("kde-task-active");
+                    } else {
+                        entry.root_btn.remove_css_class("kde-task-active");
+                    }
+                    entry.is_focused = should_be_active;
+                }
+
+                // Minimized class & tooltip update
+                if entry.is_minimized != is_minimized {
+                    if is_minimized {
+                        entry.root_btn.add_css_class("kde-task-minimized");
+                        entry.min_btn.set_tooltip_text(Some("Ön Plana Getir"));
+                    } else {
+                        entry.root_btn.remove_css_class("kde-task-minimized");
+                        entry.min_btn.set_tooltip_text(Some("Arka Plana At (Simge Durumuna Küçült)"));
+                    }
+                    entry.is_minimized = is_minimized;
+                }
+
+                // Title update
+                if entry.title != title_text {
+                    entry.title_label.set_text(&title_text);
+                    entry.root_btn.set_tooltip_text(Some(&title_text));
+                    entry.title = title_text;
+                }
+            }
         } else {
-            "Arka Plana At (Simge Durumuna Küçült)"
-        }));
-        let min_win_id = win.id;
-        let min_is_min = is_minimized;
-        min_btn.connect_clicked(move |_| {
-            let id = min_win_id;
-            let currently_min = min_is_min;
-            std::thread::spawn(move || {
-                if currently_min {
-                    let _ = std::process::Command::new("solar-shell")
-                        .args(["restore", &id.to_string()])
-                        .status();
-                } else {
-                    let _ = std::process::Command::new("solar-shell")
-                        .args(["minimize", &id.to_string()])
-                        .status();
-                }
+            // CREATE ONCE: Only when a new window appears
+            let task_btn = Button::new();
+            task_btn.add_css_class("kde-task-btn");
+            let is_focused = win.is_focused && !is_minimized;
+            if is_focused {
+                task_btn.add_css_class("kde-task-active");
+            }
+            if is_minimized {
+                task_btn.add_css_class("kde-task-minimized");
+            }
+
+            let btn_content = GtkBox::new(Orientation::Horizontal, 6);
+
+            let icon_img = if let Some(ref app_id) = win.app_id {
+                let img = Image::from_icon_name(app_id);
+                img.set_pixel_size(16);
+                img
+            } else {
+                create_svg_image(ICON_FOLDER, 16)
+            };
+            btn_content.append(&icon_img);
+
+            let title_label = Label::new(Some(&title_text));
+            title_label.set_ellipsize(pango::EllipsizeMode::End);
+            title_label.set_max_width_chars(20);
+            btn_content.append(&title_label);
+
+            // Minimize button with direct IPC
+            let min_btn = Button::new();
+            min_btn.set_child(Some(&create_svg_image(ICON_MINIMIZE, 12)));
+            min_btn.add_css_class("kde-task-action-btn");
+            min_btn.set_tooltip_text(Some(if is_minimized {
+                "Ön Plana Getir"
+            } else {
+                "Arka Plana At (Simge Durumuna Küçült)"
+            }));
+            let min_id = win.id;
+            let client_min = client.clone();
+            min_btn.connect_clicked(move |_| {
+                let client = client_min.clone();
+                tokio::spawn(async move {
+                    let _ = client
+                        .send_command(solar_common::SolarCommand::ToggleMinimizeWindow(min_id))
+                        .await;
+                });
             });
-        });
-        btn_content.append(&min_btn);
+            btn_content.append(&min_btn);
 
-        // Explicit Kapat (✕) button
-        let close_btn = Button::new();
-        close_btn.set_child(Some(&create_svg_image(ICON_CLOSE, 12)));
-        close_btn.add_css_class("kde-task-close-btn");
-        close_btn.set_tooltip_text(Some("Pencereyi Kapat"));
-        let close_win_id = win.id;
-        close_btn.connect_clicked(move |_| {
-            let id = close_win_id;
-            std::thread::spawn(move || {
-                let _ = std::process::Command::new("niri")
-                    .args(["msg", "action", "close-window", "--id", &id.to_string()])
-                    .status();
+            // Close button with direct IPC
+            let close_btn = Button::new();
+            close_btn.set_child(Some(&create_svg_image(ICON_CLOSE, 12)));
+            close_btn.add_css_class("kde-task-close-btn");
+            close_btn.set_tooltip_text(Some("Pencereyi Kapat"));
+            let close_id = win.id;
+            let client_close = client.clone();
+            close_btn.connect_clicked(move |_| {
+                let client = client_close.clone();
+                tokio::spawn(async move {
+                    let _ = client
+                        .send_command(solar_common::SolarCommand::CloseWindow(close_id))
+                        .await;
+                });
             });
-        });
-        btn_content.append(&close_btn);
+            btn_content.append(&close_btn);
 
-        task_btn.set_child(Some(&btn_content));
-        task_btn.set_tooltip_text(Some(&title_text));
+            task_btn.set_child(Some(&btn_content));
+            task_btn.set_tooltip_text(Some(&title_text));
 
-        // Clicking the main task pill body:
-        let click_win_id = win.id;
-        let click_is_focused = win.is_focused;
-        let click_is_min = is_minimized;
-        task_btn.connect_clicked(move |_| {
-            let id = click_win_id;
-            let focused = click_is_focused;
-            let min = click_is_min;
-            std::thread::spawn(move || {
-                if min {
-                    let _ = std::process::Command::new("solar-shell")
-                        .args(["restore", &id.to_string()])
-                        .status();
-                } else if focused {
-                    let _ = std::process::Command::new("solar-shell")
-                        .args(["minimize", &id.to_string()])
-                        .status();
-                } else {
-                    let _ = std::process::Command::new("niri")
-                        .args(["msg", "action", "focus-window", "--id", &id.to_string()])
-                        .status();
-                }
+            // Main pill click with direct IPC & dynamic state check
+            let click_id = win.id;
+            let state_click = state_ref.clone();
+            let client_click = client.clone();
+            task_btn.connect_clicked(move |_| {
+                let (is_min, is_foc) = {
+                    let s = state_click.borrow();
+                    if let Some(w) = s.windows.iter().find(|w| w.id == click_id) {
+                        (
+                            matches!(w.mode, solar_common::WindowMode::Minimized { .. }),
+                            w.is_focused,
+                        )
+                    } else {
+                        (false, false)
+                    }
+                };
+                let client = client_click.clone();
+                tokio::spawn(async move {
+                    if is_min {
+                        let _ = client
+                            .send_command(solar_common::SolarCommand::RestoreWindow(click_id))
+                            .await;
+                    } else if is_foc {
+                        let _ = client
+                            .send_command(solar_common::SolarCommand::MinimizeWindow(click_id))
+                            .await;
+                    } else {
+                        let _ = client
+                            .send_command(solar_common::SolarCommand::FocusWindow(click_id))
+                            .await;
+                    }
+                });
             });
-        });
 
-        tasks_container.append(&task_btn);
+            tasks_container.append(&task_btn);
+
+            let entry = TaskWidgetEntry {
+                root_btn: task_btn,
+                title_label,
+                min_btn,
+                close_btn,
+                is_focused,
+                is_minimized,
+                title: title_text,
+            };
+            state_ref.borrow_mut().task_widgets.insert(win.id, entry);
+        }
     }
 }

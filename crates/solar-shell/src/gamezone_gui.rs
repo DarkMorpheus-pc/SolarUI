@@ -57,7 +57,7 @@ pub enum Language {
 
 impl Language {
     pub fn detect() -> Self {
-        let home = std::env::var("HOME").unwrap_or_else(|_| "/home/darkmorpheus".to_string());
+        let home = std::env::var("HOME").unwrap_or_else(|_| "/tmp".to_string());
         let cfg_path = PathBuf::from(home).join(".config/solarui/gamezone/config.json");
         if let Ok(content) = std::fs::read_to_string(&cfg_path) {
             if content.contains("\"en\"") {
@@ -77,7 +77,7 @@ impl Language {
     }
 
     pub fn save(&self) {
-        let home = std::env::var("HOME").unwrap_or_else(|_| "/home/darkmorpheus".to_string());
+        let home = std::env::var("HOME").unwrap_or_else(|_| "/tmp".to_string());
         let cfg_path = PathBuf::from(home).join(".config/solarui/gamezone/config.json");
         if let Some(parent) = cfg_path.parent() {
             let _ = std::fs::create_dir_all(parent);
@@ -699,7 +699,6 @@ fn resolve_desktop_icon_path(icon_name: &str) -> Option<String> {
         return Some(icon_name.to_string());
     }
     let candidate_dirs = [
-        "/home/darkmorpheus/BlazeFedora/blazeos_custom_apps/usr/share/icons/hicolor/128x128/apps",
         "/usr/share/icons/hicolor/128x128/apps",
         "/usr/share/icons/hicolor/48x48/apps",
         "/usr/share/icons/hicolor/64x64/apps",
@@ -767,10 +766,7 @@ fn create_nav_button(label_text: &str, icon_name_base: &str) -> Button {
 
     let icon_candidates = [
         format!("/usr/share/solarui/icons/{}.png", icon_name_base),
-        format!("/home/darkmorpheus/SolarUI/data/icons/gamezone/{}.png", icon_name_base),
         format!("/usr/share/solarui/icons/{}.svg", icon_name_base),
-        format!("/home/darkmorpheus/BlazeFedora/blazeos_custom_apps/usr/share/solarui/icons/{}.png", icon_name_base),
-        format!("/home/darkmorpheus/BlazeFedora/blazeos_custom_apps/usr/share/solarui/icons/{}.svg", icon_name_base),
     ];
     for ic in &icon_candidates {
         if Path::new(ic).exists() {
@@ -1540,8 +1536,6 @@ fn build_gamezone_ui(main_loop: glib::MainLoop) {
     if !avatar_loaded {
         let avatar_candidates = [
             "/usr/share/solarui/covers/user_avatar.png",
-            "/home/darkmorpheus/SolarUI/data/covers/user_avatar.png",
-            "/home/darkmorpheus/BlazeFedora/blazeos_custom_apps/usr/share/solarui/covers/user_avatar.png",
         ];
         for ac in avatar_candidates {
             if let Ok(bytes) = std::fs::read(ac) {
@@ -2679,7 +2673,7 @@ fn build_gamezone_ui(main_loop: glib::MainLoop) {
             }
         }
         if !icon_found {
-            let def_p = "/home/darkmorpheus/BlazeFedora/blazeos_custom_apps/usr/share/icons/hicolor/128x128/apps/application-generic.png";
+            let def_p = "/usr/share/icons/hicolor/128x128/apps/application-generic.png";
             if Path::new(def_p).exists() {
                 app_img.set_filename(Some(Path::new(def_p)));
             }
@@ -2737,8 +2731,6 @@ fn build_gamezone_ui(main_loop: glib::MainLoop) {
     b1_pic.set_content_fit(gtk4::ContentFit::Cover);
     for b1_path in [
         "/usr/share/solarui/covers/bento_browse.png",
-        "/home/darkmorpheus/SolarUI/data/covers/bento_browse.png",
-        "/home/darkmorpheus/BlazeFedora/blazeos_custom_apps/usr/share/solarui/covers/bento_browse.png",
     ] {
         if Path::new(b1_path).exists() {
             load_picture_file(&b1_pic, Path::new(b1_path));
@@ -2783,8 +2775,6 @@ fn build_gamezone_ui(main_loop: glib::MainLoop) {
     b2_pic.set_content_fit(gtk4::ContentFit::Cover);
     for b2_path in [
         "/usr/share/solarui/covers/bento_performance.png",
-        "/home/darkmorpheus/SolarUI/data/covers/bento_performance.png",
-        "/home/darkmorpheus/BlazeFedora/blazeos_custom_apps/usr/share/solarui/covers/bento_performance.png",
     ] {
         if Path::new(b2_path).exists() {
             load_picture_file(&b2_pic, Path::new(b2_path));
@@ -2839,8 +2829,6 @@ fn build_gamezone_ui(main_loop: glib::MainLoop) {
     b3_pic.set_content_fit(gtk4::ContentFit::Cover);
     for b3_path in [
         "/usr/share/solarui/covers/bento_store.png",
-        "/home/darkmorpheus/SolarUI/data/covers/bento_store.png",
-        "/home/darkmorpheus/BlazeFedora/blazeos_custom_apps/usr/share/solarui/covers/bento_store.png",
     ] {
         if Path::new(b3_path).exists() {
             load_picture_file(&b3_pic, Path::new(b3_path));
@@ -2892,8 +2880,6 @@ fn build_gamezone_ui(main_loop: glib::MainLoop) {
     b4_pic.set_content_fit(gtk4::ContentFit::Cover);
     for b4_path in [
         "/usr/share/solarui/covers/bento_settings.png",
-        "/home/darkmorpheus/SolarUI/data/covers/bento_settings.png",
-        "/home/darkmorpheus/BlazeFedora/blazeos_custom_apps/usr/share/solarui/covers/bento_settings.png",
     ] {
         if Path::new(b4_path).exists() {
             load_picture_file(&b4_pic, Path::new(b4_path));
@@ -3368,8 +3354,6 @@ fn get_default_wallpaper_path() -> String {
     let candidates = [
         "/usr/share/blazeos/wallpapers/xbox_dynamic.png",
         "/usr/share/solarui/covers/xbox_dynamic.png",
-        "/home/darkmorpheus/SolarUI/data/covers/xbox_dynamic.png",
-        "/home/darkmorpheus/BlazeFedora/blazeos_custom_apps/usr/share/blazeos/wallpapers/xbox_dynamic.png",
         "/usr/share/blazeos/wallpapers/galaxy.png",
         "/usr/share/blazeos/wallpapers/default.png",
         "/usr/share/blazeos/wallpapers/blazeos-wallpaper-1.png",
@@ -3564,8 +3548,6 @@ fn get_game_screenshot_path(game: &GameEntry) -> Option<String> {
     }
     let bundled_dirs = [
         "/usr/share/solarui/covers",
-        "/home/darkmorpheus/SolarUI/data/covers",
-        "/home/darkmorpheus/BlazeFedora/blazeos_custom_apps/usr/share/solarui/covers",
     ];
     for d in bundled_dirs {
         for key in &check_keys {
@@ -3602,7 +3584,6 @@ fn get_game_trailer_path(game: &GameEntry) -> Option<String> {
     }
     let bundled_dirs = [
         "/usr/share/solarui/covers",
-        "/home/darkmorpheus/BlazeFedora/blazeos_custom_apps/usr/share/solarui/covers",
     ];
     for d in bundled_dirs {
         for key in &check_keys {
@@ -3639,7 +3620,6 @@ fn get_game_cover_path(game: &GameEntry) -> Option<String> {
     }
     let bundled_dirs = [
         "/usr/share/solarui/covers",
-        "/home/darkmorpheus/BlazeFedora/blazeos_custom_apps/usr/share/solarui/covers",
     ];
     for d in bundled_dirs {
         for key in &check_keys {
@@ -3666,8 +3646,6 @@ fn create_game_cover_image(game: &GameEntry) -> Picture {
     } else {
         let bundled = [
             "/usr/share/solarui/covers/steam-deck.jpg",
-            "/home/darkmorpheus/SolarUI/data/covers/steam-deck.jpg",
-            "/home/darkmorpheus/BlazeFedora/blazeos_custom_apps/usr/share/solarui/covers/steam-deck.jpg",
         ];
         for b in bundled {
             if Path::new(b).exists() {
@@ -3735,7 +3713,7 @@ pub fn clean_gamezone_cache() {
 }
 
 fn dirs_cache_dir() -> PathBuf {
-    let home = std::env::var("HOME").unwrap_or_else(|_| "/home/darkmorpheus".to_string());
+    let home = std::env::var("HOME").unwrap_or_else(|_| "/tmp".to_string());
     PathBuf::from(home).join(".cache/blaze-gamezone/media")
 }
 
@@ -3773,7 +3751,7 @@ fn new_game_entry(
 
 // ── Hesap Algılama (Steam PersonaName & Epic/Legendary displayName) ──
 pub fn detect_logged_in_accounts() -> (Option<String>, Option<String>) {
-    let home = std::env::var("HOME").unwrap_or_else(|_| "/home/darkmorpheus".to_string());
+    let home = std::env::var("HOME").unwrap_or_else(|_| "/tmp".to_string());
     let steam_vdfs = [
         PathBuf::from(&home).join(".steam/steam/config/loginusers.vdf"),
         PathBuf::from(&home).join(".local/share/Steam/config/loginusers.vdf"),
@@ -3810,7 +3788,7 @@ pub fn detect_logged_in_accounts() -> (Option<String>, Option<String>) {
 
 // ── Oyun Geçmişi Takipçisi (Son Oynananlar) ──
 pub fn recent_history_file() -> PathBuf {
-    let home = std::env::var("HOME").unwrap_or_else(|_| "/home/darkmorpheus".to_string());
+    let home = std::env::var("HOME").unwrap_or_else(|_| "/tmp".to_string());
     PathBuf::from(home).join(".config/solarui/gamezone/recent_history.json")
 }
 
@@ -3988,7 +3966,7 @@ pub fn discover_store_showcase_for_lang(lang: Language) -> Vec<GameEntry> {
 pub fn discover_all_games() -> Vec<GameEntry> {
     let mut list = Vec::new();
     let cache_dir = dirs_cache_dir();
-    let home = std::env::var("HOME").unwrap_or_else(|_| "/home/darkmorpheus".to_string());
+    let home = std::env::var("HOME").unwrap_or_else(|_| "/tmp".to_string());
 
     // 1. Kurulu Başlatıcı Kartları (Yalnızca sistemde varsa kütüphaneye ekle)
     if is_game_installed(None, "steam", "steam-deck") {

@@ -69,7 +69,7 @@ layout {
         top 10
         left 10
         right 10
-        bottom 52 // Reserved space for KDE taskbar + safety margin
+        bottom 0 // Dynamic strut: 0px default eliminates dead space when taskbar is inactive
     }
 }
 
@@ -114,9 +114,10 @@ window-rule {
     open-floating true
 }
 
+// Global window background blur is disabled by default to eliminate GPU shader fill-rate starvation in VMs (<15 FPS).
 window-rule {
     background-effect {
-        blur true
+        blur false
         xray false
     }
 }

@@ -31,7 +31,7 @@ impl CaelestiaProvider {
     }
 
     fn discover_bin() -> PathBuf {
-        let home = std::env::var("HOME").unwrap_or_else(|_| "/home/darkmorpheus".to_string());
+        let home = std::env::var("HOME").unwrap_or_else(|_| "/tmp".to_string());
         let candidates = [
             PathBuf::from("/usr/bin/caelestia"),
             PathBuf::from("/usr/local/bin/caelestia"),
