@@ -18,7 +18,7 @@ Version:        0.1.0
 Release:        1%{?dist}
 Summary:        Material 3 Next-Gen Wayland Desktop for BlazeOS
 License:        GPL-3.0-or-later
-URL:            https://github.com/projectblaze/solarui
+URL:            https://github.com/DarkMorpheus-pc/SolarUI
 
 Requires:       niri
 Requires:       pipewire
