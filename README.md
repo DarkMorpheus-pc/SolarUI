@@ -31,7 +31,7 @@ SolarUI operates on a multi-layer decoupled architecture:
 
 SolarUI is built for Linux platforms supporting modern Wayland display servers:
 
-- Fedora Linux: Fedora 40, 41, 42+ (Primary distribution platform for BlazeOS)
+- Fedora Linux: Fedora 45 (also 40, 41, 42+) (Primary distribution platform for BlazeOS)
 - Arch Linux / CachyOS: Full rolling-release support
 - openSUSE: Tumbleweed / Slowroll
 - Ubuntu / Debian: Debian 13 (Trixie)+, Ubuntu 24.04 LTS+ (Wayland session required)
