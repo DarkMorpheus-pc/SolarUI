@@ -4,15 +4,41 @@ import QtQuick
 import Quickshell
 import Quickshell.Io
 import Quickshell.Wayland
-import qs.components.misc
+import Caelestia.Services
+import qs.services
 
 Scope {
-    property alias lock: lock
+    Component.onCompleted: {
+        if (!NiriService.isNiri)
+            Hypr.extras.batchRequest(["j/getoption misc:allow_session_lock_restore", "j/locked"], (allowRestore, locked) => {
+                if (allowRestore.bool && locked.locked)
+                    SessionManager.lockRequested();
+            });
+    }
+
+    Process {
+        id: lockedHintProc
+    }
 
     WlSessionLock {
         id: lock
 
         signal unlock
+
+        onSecureChanged: {
+            SessionManager.locked = secure;
+            lockedHintProc.exec([
+                "busctl",
+                "--system",
+                "call",
+                "org.freedesktop.login1",
+                "/org/freedesktop/login1/session/auto",
+                "org.freedesktop.login1.Session",
+                "SetLockedHint",
+                "b",
+                lock.secure ? "true" : "false"
+            ]);
+        }
 
         LockSurface {
             lock: lock
@@ -26,47 +52,31 @@ Scope {
         lock: lock
     }
 
-    Loader {
-        asynchronous: true
-        active: true
-        onLoaded: active = false
-
-        // Force a load of a screencopy so the one in the lock works
-        // My guess is the ICC backend loads async on first request, which if the lock is
-        // the first request it fails to capture (because it's async and the compositor
-        // refuses capture when locked)
-        sourceComponent: ScreencopyView {
-            captureSource: Quickshell.screens[0]
+    Connections {
+        function onLockRequested(): void {
+            lock.locked = true;
+            Qt.callLater(() => SessionManager.locked = lock.locked);
         }
-    }
 
-    // qmllint disable unresolved-type
-    CustomShortcut {
-        // qmllint enable unresolved-type
-        name: "lock"
-        description: "Lock the current session"
-        onPressed: lock.locked = true
-    }
+        function onUnlockRequested(): void {
+            if (lock.locked)
+                lock.unlock();
+        }
 
-    // qmllint disable unresolved-type
-    CustomShortcut {
-        // qmllint enable unresolved-type
-        name: "unlock"
-        description: "Unlock the current session"
-        onPressed: lock.unlock()
+        target: SessionManager
     }
 
     IpcHandler {
         function lock(): void {
-            lock.locked = true;
+            SessionManager.lockRequested();
         }
 
         function unlock(): void {
-            lock.unlock();
+            SessionManager.unlockRequested();
         }
 
         function isLocked(): bool {
-            return lock.locked;
+            return SessionManager.locked;
         }
 
         target: "lock"

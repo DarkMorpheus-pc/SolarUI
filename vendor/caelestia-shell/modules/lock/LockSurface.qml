@@ -4,8 +4,9 @@ import QtQuick
 import QtQuick.Effects
 import Quickshell.Wayland
 import Caelestia.Config
+import Caelestia.Multimedia
+import Caelestia.State
 import qs.components
-import qs.components.images
 import qs.services
 
 WlSessionLockSurface {
@@ -15,12 +16,13 @@ WlSessionLockSurface {
     required property Pam pam
 
     readonly property alias unlocking: unlockAnim.running
+    readonly property alias backdropItem: backgroundLoader
     readonly property real safeScreenHeight: (root.screen?.height && root.screen.height > 200) ? root.screen.height : 1080
 
     contentItem.Config.screen: screen.name
     contentItem.Tokens.screen: screen.name
 
-    color: "transparent"
+    color: Colours.palette.m3surface
 
     Connections {
         function onUnlock(): void {
@@ -145,12 +147,12 @@ WlSessionLockSurface {
                 Anim {
                     target: lockContent
                     property: "implicitWidth"
-                    to: root.safeScreenHeight * lockContent.Tokens.sizes.lock.heightMult * lockContent.Tokens.sizes.lock.ratio
+                    to: (root.screen?.height ?? 0) * lockContent.Tokens.sizes.lock.heightMult * lockContent.Tokens.sizes.lock.ratio
                 }
                 Anim {
                     target: lockContent
                     property: "implicitHeight"
-                    to: root.safeScreenHeight * lockContent.Tokens.sizes.lock.heightMult
+                    to: (root.screen?.height ?? 0) * lockContent.Tokens.sizes.lock.heightMult
                 }
             }
         }
@@ -172,8 +174,9 @@ WlSessionLockSurface {
         }
 
         Loader {
+            id: backgroundLoader
             anchors.fill: parent
-            sourceComponent: wallpaperBackground
+            sourceComponent: Config.lock.useWallpaper ? wallpaperBackground : screencopyBackground
         }
     }
 
@@ -188,8 +191,9 @@ WlSessionLockSurface {
     Component {
         id: wallpaperBackground
 
-        CachingImage {
-            path: Wallpapers.current
+        Visual {
+            source: Wallpapers.current
+            playing: PersistentState.wallpaperPlaying
         }
     }
 
@@ -203,7 +207,7 @@ WlSessionLockSurface {
         implicitWidth: size
         implicitHeight: size
 
-        visible: Config.lock.enabled
+        visible: !Config.lock.hidden
         rotation: 180
         scale: 0
 
@@ -236,8 +240,8 @@ WlSessionLockSurface {
             id: content
 
             anchors.centerIn: parent
-            width: root.safeScreenHeight * Tokens.sizes.lock.heightMult * Tokens.sizes.lock.ratio - Tokens.padding.extraLargeIncreased
-            height: root.safeScreenHeight * Tokens.sizes.lock.heightMult - Tokens.padding.extraLargeIncreased
+            width: (root.screen?.height ?? 0) * Tokens.sizes.lock.heightMult * Tokens.sizes.lock.ratio - Tokens.padding.extraLargeIncreased
+            height: (root.screen?.height ?? 0) * Tokens.sizes.lock.heightMult - Tokens.padding.extraLargeIncreased
 
             lock: root
             opacity: 0

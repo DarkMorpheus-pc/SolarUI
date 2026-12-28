@@ -4,6 +4,7 @@ import QtQuick
 import Quickshell
 import Quickshell.Io
 import Caelestia.Config
+import Caelestia.I18n
 import qs.utils
 
 Singleton {
@@ -17,9 +18,11 @@ Singleton {
     property bool isDefaultLogo: true
 
     property string uptime
-    readonly property string user: Quickshell.env("USER")
+    // Uptime trimmed to its two largest components
+    property string uptimeShort
+    readonly property string user: Quickshell.env("USER") || "user"
     readonly property string wm: "SolarUI Desktop Engine"
-    readonly property string shell: Quickshell.env("SHELL").split("/").pop()
+    readonly property string shell: (Quickshell.env("SHELL") || "/bin/bash").split("/").pop()
 
     property string kernel
     property string hostname
@@ -64,12 +67,14 @@ Singleton {
             root.osId = fd("ID");
             root.osIdLike = fd("ID_LIKE").split(" ");
 
-            const logo = Quickshell.iconPath(fd("LOGO"), true);
-            if (GlobalConfig.general.logo === "caelestia") {
+            const logoName = fd("LOGO");
+            const logo = (logoName && Quickshell.hasThemeIcon(logoName)) ? Quickshell.iconPath(logoName) : "";
+            const customLogo = GlobalConfig.general.logo;
+            if (customLogo === "caelestia") {
                 root.osLogo = Qt.resolvedUrl(`${Quickshell.shellDir}/assets/logo.svg`);
                 root.isDefaultLogo = true;
-            } else if (GlobalConfig.general.logo) {
-                root.osLogo = Quickshell.iconPath(GlobalConfig.general.logo, true) || "file://" + Paths.absolutePath(GlobalConfig.general.logo);
+            } else if (customLogo) {
+                root.osLogo = Quickshell.hasThemeIcon(customLogo) ? Quickshell.iconPath(customLogo) : "file://" + Paths.absolutePath(customLogo);
                 root.isDefaultLogo = false;
             } else if (logo) {
                 root.osLogo = logo;
@@ -132,14 +137,19 @@ Singleton {
             const hours = Math.floor((up % 86400) / 3600);
             const minutes = Math.floor((up % 3600) / 60);
 
-            let str = "";
+            // TRANSLATORS: joins uptime components, e.g. "2 days, 3 hours"
+            const sep = Tr.trCtx(", ", "uptime component separator");
+
+            const parts = [];
             if (days > 0)
-                str += `${days} day${days === 1 ? "" : "s"}`;
+                parts.push(Tr.trN("%n day", "%n days", days));
             if (hours > 0)
-                str += `${str ? ", " : ""}${hours} hour${hours === 1 ? "" : "s"}`;
-            if (minutes > 0 || !str)
-                str += `${str ? ", " : ""}${minutes} minute${minutes === 1 ? "" : "s"}`;
-            root.uptime = str;
+                parts.push(Tr.trN("%n hour", "%n hours", hours));
+            if (minutes > 0 || parts.length === 0)
+                parts.push(Tr.trN("%n minute", "%n minutes", minutes));
+
+            root.uptime = parts.join(sep);
+            root.uptimeShort = parts.slice(0, 2).join(sep);
         }
     }
 }

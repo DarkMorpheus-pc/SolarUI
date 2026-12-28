@@ -2,6 +2,7 @@ pragma ComponentBehavior: Bound
 
 import QtQuick
 import Quickshell
+import Quickshell.Io
 import Quickshell.Wayland
 import Caelestia.Config
 import qs.components
@@ -18,16 +19,35 @@ Variants {
 
         screen: modelData
         name: "background"
+        property bool solarLoopActive: false
+
+        FileView {
+            id: swpLoopWatch
+            path: (Quickshell.env("XDG_RUNTIME_DIR") || "/tmp") + "/solar/swp_current.txt"
+            watchChanges: true
+            printErrors: false
+            onFileChanged: reload()
+            onLoaded: win.solarLoopActive = text().trim().length > 0
+            onLoadFailed: win.solarLoopActive = false
+        }
+
+        Timer {
+            interval: 700
+            running: true
+            repeat: true
+            onTriggered: swpLoopWatch.reload()
+        }
+
         WlrLayershell.exclusionMode: ExclusionMode.Ignore
-        WlrLayershell.layer: contentItem.Config.background.wallpaperEnabled ? WlrLayer.Background : WlrLayer.Bottom
-        color: contentItem.Config.background.wallpaperEnabled ? "black" : "transparent"
+        WlrLayershell.layer: (contentItem.Config.background.wallpaperEnabled && !win.solarLoopActive) ? WlrLayer.Background : WlrLayer.Bottom
+        color: (contentItem.Config.background.wallpaperEnabled && !win.solarLoopActive) ? "black" : "transparent"
         surfaceFormat.opaque: false
 
         anchors.top: true
         anchors.bottom: true
         anchors.left: true
         anchors.right: true
-        
+
         Region { id: empty }
         mask: empty
 
@@ -48,9 +68,11 @@ Variants {
                 asynchronous: true
 
                 anchors.fill: parent
-                active: Config.background.wallpaperEnabled
+                active: Config.background.wallpaperEnabled && !win.solarLoopActive
 
-                sourceComponent: Wallpaper {}
+                sourceComponent: Wallpaper {
+                    screen: win.screen
+                }
             }
 
             Visualiser {

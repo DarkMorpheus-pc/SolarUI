@@ -1,9 +1,9 @@
-import "center"
 import QtQuick
 import QtQuick.Layouts
 import Caelestia.Config
 import qs.components
 import qs.services
+import qs.modules.lock.center
 
 ColumnLayout {
     id: root
@@ -22,6 +22,7 @@ ColumnLayout {
         Layout.alignment: Qt.AlignHCenter
         Layout.topMargin: Tokens.padding.large
         centerScale: root.centerScale
+        backdropSourceItem: root.lock.backdropItem ?? null
     }
 
     StyledText {

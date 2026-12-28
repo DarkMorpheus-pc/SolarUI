@@ -6,14 +6,15 @@ import qs.components
 import qs.services
 import qs.modules.nexus.common
 import Caelestia.Config
+import Caelestia.I18n
 
 PageBase {
     id: root
     
-    title: qsTr("SolarUI Engine")
+    title: Tr.tr("SolarUI Engine")
     
     // We can use a Process to check current engine status
-    property string currentEngine: "hybrid"
+    property string currentEngine: "noctalia"
     property bool taskbarEnabled: false
     
     ColumnLayout {
@@ -49,12 +50,12 @@ PageBase {
             Layout.fillWidth: true
             
             SectionHeader {
-                text: qsTr("Active Engine")
+                text: Tr.tr("Active Engine")
             }
             
             RowButton {
-                text: qsTr("Noctalia")
-                subtext: qsTr("Pure CachyOS C++23 Native Shell. Best for raw performance and gaming.")
+                text: Tr.tr("Noctalia")
+                subtext: Tr.tr("Pure CachyOS C++23 Native Shell. Best for raw performance and gaming.")
                 icon: "speed"
                 trailingIcon: root.currentEngine === "noctalia" ? "check_circle" : ""
                 onClicked: {
@@ -63,8 +64,8 @@ PageBase {
                 }
             }
             RowButton {
-                text: qsTr("Caelestia")
-                subtext: qsTr("Pure Quickshell QML interface. Elegant, modern, and highly customizable.")
+                text: Tr.tr("Caelestia")
+                subtext: Tr.tr("Pure Quickshell QML interface. Elegant, modern, and highly customizable.")
                 icon: "auto_awesome"
                 trailingIcon: root.currentEngine === "caelestia" ? "check_circle" : ""
                 onClicked: {
@@ -73,12 +74,32 @@ PageBase {
                 }
             }
             RowButton {
-                text: qsTr("Hybrid (Recommended)")
-                subtext: qsTr("Noctalia top bar & widgets + Caelestia dashboard & launcher.")
-                icon: "join_inner"
-                trailingIcon: root.currentEngine === "hybrid" ? "check_circle" : ""
+                text: Tr.tr("end4-pC (Material 3 Expressive)")
+                subtext: Tr.tr("Material 3 Expressive Quickshell desktop shell with rich animations and panels.")
+                icon: "palette"
+                trailingIcon: root.currentEngine === "end4-pc" ? "check_circle" : ""
                 onClicked: {
-                    Quickshell.execDetached(["solar-shell", "switch", "hybrid"]);
+                    Quickshell.execDetached(["solar-shell", "switch", "end4-pc"]);
+                    engineStatus.running = true;
+                }
+            }
+            RowButton {
+                text: Tr.tr("ii-p3drovfx (Material 3 + Island)")
+                subtext: Tr.tr("Expressive Material 3 shell with Dynamic Island, panels, and lock screen.")
+                icon: "widgets"
+                trailingIcon: root.currentEngine === "ii-p3drovfx" ? "check_circle" : ""
+                onClicked: {
+                    Quickshell.execDetached(["solar-shell", "switch", "ii-p3drovfx"]);
+                    engineStatus.running = true;
+                }
+            }
+            RowButton {
+                text: Tr.tr("We10X (Classic Familiar Layout)")
+                subtext: Tr.tr("Familiar classic Windows 10 taskbar, Start menu, desktop icons, and Aero Snap.")
+                icon: "grid_view"
+                trailingIcon: root.currentEngine === "we10x" ? "check_circle" : ""
+                onClicked: {
+                    Quickshell.execDetached(["solar-shell", "switch", "we10x"]);
                     engineStatus.running = true;
                 }
             }
@@ -89,12 +110,12 @@ PageBase {
             Layout.fillWidth: true
             
             SectionHeader {
-                text: qsTr("SolarUI Taskbar")
+                text: Tr.tr("SolarUI Taskbar")
             }
             
             ToggleRow {
-                text: qsTr("Enable KDE-style Taskbar")
-                subtext: qsTr("Shows active window icons at the bottom of the screen.")
+                text: Tr.tr("Enable KDE-style Taskbar")
+                subtext: Tr.tr("Shows active window icons at the bottom of the screen.")
                 checked: root.taskbarEnabled
                 onClicked: {
                     root.taskbarEnabled = !root.taskbarEnabled;
